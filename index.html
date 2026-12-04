@@ -14,6 +14,8 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 .box .in{padding:0 12px 10px}
 .sw{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:middle;border-radius:2px}
 .row{white-space:nowrap;display:inline-block;margin-right:8px}
+.ln{display:inline-block;width:16px;height:0;border-top:1.5px solid #2f5d8a;margin-right:4px;vertical-align:middle}
+.dl{position:absolute;font:700 10px -apple-system,sans-serif;color:#2f5d8a;background:#fffd;padding:0 2px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-50%)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .leaflet-control-layers{font-size:13px}
 .leaflet-control-layers label{min-height:30px;display:flex;align-items:center}
@@ -24,7 +26,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
 </style></head><body>
 <div id="diag" style="position:absolute;z-index:2000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:none;background:#c62828;color:#fff;font:13px/1.4 -apple-system,sans-serif;padding:8px 10px;border-radius:8px;white-space:pre-wrap"></div>
-<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 10</div>
+<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 11</div>
 <script>
 window.__err=m=>{const d=document.getElementById('diag');d.style.display='block';d.textContent+=(d.textContent?'\n':'')+'エラー: '+m};
 window.addEventListener('error',e=>__err((e.message||'')+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':'')),true);
@@ -42,12 +44,24 @@ window.addEventListener('load',()=>{if(typeof L==='undefined')__err('地図の�
 const cols=['#fed976','#fd8d3c','#e31a1c','#800026'],br=[0.25,0.45,0.7];
 const col=r=>{let i=0;while(i<br.length&&r>=br[i])i++;return cols[i]};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const attr='<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a> / Contains modified Copernicus Sentinel data 2023-2026';
+const attr='<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a> / Contains modified Copernicus Sentinel data 2023-2026 / 等深線：<a href="https://dx.doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa">GEBCO_2026 Grid</a> を加工（航海には使えない）';
 const m=L.map('m',{zoomControl:true}).setView([33.85,130.42],11);
 const pale=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:attr,maxZoom:18}).addTo(m);
 const photo=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:attr,maxZoom:18});
 
 /* 船団のデータ */
+m.createPane('depth');m.getPane('depth').style.zIndex=390;
+const depthP=fetch('contours.json').then(r=>r.json()).then(C=>{
+  const g=L.layerGroup();
+  for(const f of C){
+    const ll=f.c.map(p=>[p[1],p[0]]);
+    L.polyline(ll,{pane:'depth',color:'#2f5d8a',weight:f.d%50===0?1.6:1,opacity:.75,interactive:false}).addTo(g);
+    const at=ll.length<40?[Math.floor(ll.length/2)]:Array.from({length:Math.floor(ll.length/40)},(_,i)=>20+i*40);
+    for(const i of at)L.marker(ll[i],{pane:'depth',interactive:false,
+      icon:L.divIcon({className:'',html:`<span class="dl">${+f.d}m</span>`,iconSize:[0,0]})}).addTo(g);
+  }
+  return g.addTo(m);
+}).catch(e=>{__err('等深線を読み込めませんでした: '+e);return null});
 fetch('data.json').then(r=>r.json()).then(D=>{
   const heat=L.layerGroup(D.cells.map(c=>L.rectangle(c.b,{stroke:false,interactive:true,
     fillColor:c.r<0.1?'#9aa':col(c.r),fillOpacity:c.r<0.1?0.18:0.65})
@@ -60,13 +74,14 @@ fetch('data.json').then(r=>r.json()).then(D=>{
     const g=L.layerGroup(pts.map(p=>L.circleMarker(p,{radius:4,color:pc[d]||'#000',weight:1,fillOpacity:.9}).bindPopup(esc(d)+' 11時ごろの船')));
     ov[esc(d)+' の船']=g; if(d==='2026-12-04')g.addTo(m);
   }
-  L.control.layers({'淡色地図':pale,'写真':photo},ov,{collapsed:true,position:'topleft'}).addTo(m);
+  const lc=L.control.layers({'淡色地図':pale,'写真':photo},ov,{collapsed:true,position:'topleft'}).addTo(m);
+  depthP.then(g=>{if(g)lc.addOverlay(g,'等深線（10mごと）')});
   const lg=L.control({position:'bottomleft'});
   lg.onAdd=()=>{const d=L.DomUtil.create('div','box');L.DomEvent.disableClickPropagation(d);
     d.innerHTML=`<details${innerWidth<700?'':' open'}><summary>凡例</summary><div class="in"><b>四角：晴れた日1回あたりの船の数</b><br>
     <span class="row"><span class="sw" style="background:#9aa;opacity:.4"></span>0.1未満</span>`+
     cols.map((c,i)=>`<span class="row"><span class="sw" style="background:${c}"></span>${[0.1,...br][i]}〜</span>`).join('')+
-    `<br>500m四方ごとの過去の傾向。灰色は「晴れて見えていたが船はほぼいない」、色なしは観測が4回未満で判断できない所。<br><b>丸</b><br><span class="row"><span class="dot" style="background:#7a0177"></span>12/4 の船</span><span class="row"><span class="dot" style="background:#31a354"></span>12/1 の船</span><span class="row"><span class="dot" style="background:#2b8cbe"></span>11/11 の船</span><br><span class="row"><span class="dot" style="background:#1a73e8;box-shadow:0 0 0 2px #fff,0 0 0 3px #1a73e8"></span>自分の位置</span><span class="row"><span class="dot" style="background:#999"></span>固定物の疑い（集計から除外）</span><br>その日の船は、衛星写真（11時ごろ）に写った1隻ずつ。表示の切り替え（左上）で出し入れできる。<br>
+    `<br>500m四方ごとの過去の傾向。灰色は「晴れて見えていたが船はほぼいない」、色なしは観測が4回未満で判断できない所。<br><b>丸</b><br><span class="row"><span class="dot" style="background:#7a0177"></span>12/4 の船</span><span class="row"><span class="dot" style="background:#31a354"></span>12/1 の船</span><span class="row"><span class="dot" style="background:#2b8cbe"></span>11/11 の船</span><br><span class="row"><span class="dot" style="background:#1a73e8;box-shadow:0 0 0 2px #fff,0 0 0 3px #1a73e8"></span>自分の位置</span><span class="row"><span class="dot" style="background:#999"></span>固定物の疑い（集計から除外）</span><br>その日の船は、衛星写真（11時ごろ）に写った1隻ずつ。表示の切り替え（左上）で出し入れできる。<br><b>線</b><br><span class="row"><span class="ln"></span>等深線（10mごと）</span><br>約450m ごとの水深から引いた大まかな線。岸の近くや細かい地形は合わない。出典：GEBCO Bathymetric Compilation Group 2026 (2026) The GEBCO_2026 Grid を加工して作成。航海には使えない。<br>
     使った画像は11〜1月の晴れて凪の日${D.used.length}回（2023/11〜2026/12/04）。撮影はすべて午前11時ごろ。白波と雲の日は除外。</div></details>`;return d};
   lg.addTo(m);
 }).catch(e=>__err('船団のデータを読み込めませんでした: '+e));
