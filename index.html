@@ -18,17 +18,11 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 #bar{position:absolute;z-index:1000;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 #bar button{min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 5px #0005;font:700 14px -apple-system,"Hiragino Sans",sans-serif;color:#14202a}
 #bar button.on{background:#0b4f8a;color:#fff}
-#bar button.rec{background:#c62828;color:#fff}
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
-.lbl{background:#fff;border:1px solid #0b4f8a;color:#0b4f8a;font-weight:700;padding:1px 5px;border-radius:4px;box-shadow:none}
-.lbl:before{display:none}
 </style></head><body>
 <div id="m"></div>
 <div id="bar">
   <button id="bLoc">現在地</button>
-  <button id="bRec">記録開始</button>
-  <button id="bGpx">GPX書き出し</button>
-  <button id="bClr">軌跡を消す</button>
   <div id="stat"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -41,8 +35,6 @@ const attr='<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院�
 const m=L.map('m',{zoomControl:true}).setView([33.85,130.42],11);
 const pale=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{attribution:attr,maxZoom:18}).addTo(m);
 const photo=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{attribution:attr,maxZoom:18});
-L.circleMarker([33.802872,130.469696],{radius:6,color:'#0b4f8a',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(m)
-  .bindTooltip('津屋崎（目印）',{permanent:true,direction:'right',className:'lbl'});
 
 /* 船団のデータ */
 fetch('data.json').then(r=>r.json()).then(D=>{
@@ -66,7 +58,7 @@ fetch('data.json').then(r=>r.json()).then(D=>{
     `<br>500m四方ごと。灰色は「晴れて見えていたが船はほぼいない」、色なしは観測が4回未満で判断できない所。<br>
     使った画像は11〜1月の晴れて凪の日${D.used.length}回（2023/11〜2026/12/04）。撮影はすべて午前11時ごろ。白波と雲の日は除外。<br>
     小さい船・止まった船は取りこぼしあり。漁船・遊漁船・渡船・貨物船は区別していない。<br>
-    軌跡はこの端末のブラウザの中にだけ保存。外には送らない。</div></details>`;return d};
+    ページを開いている間の軌跡を、この端末のブラウザの中にだけ保存して表示する。外には送らない。</div></details>`;return d};
   lg.addTo(m);
 }).catch(()=>alert('船団のデータを読み込めませんでした'));
 
@@ -77,8 +69,7 @@ const segs=()=>{const out=[];for(const p of track){if(p.seg||!out.length)out.pus
 const line=L.polyline([],{color:'#0057ff',weight:4,opacity:.85}).addTo(m);
 const drawLine=()=>line.setLatLngs(segs().map(s=>s.map(p=>[p.lat,p.lon])));drawLine();
 const me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1});
-const acc=L.circle([0,0],{radius:1,color:'#1a73e8',weight:1,fillOpacity:.12});
-let watch=null,follow=true,rec=false,lock=null,last=null,first=true,newSeg=true;
+let watch=null,follow=true,lock=null,last=null,first=true,newSeg=true;
 const $=id=>document.getElementById(id);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(track))}catch(e){}};
 const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t;
@@ -88,17 +79,16 @@ function stat(){
   const s=$('stat'); if(!track.length&&!last&&!errMsg){s.style.display='none';return}
   s.style.display='block';
   const parts=[];
-  if(last)parts.push(`${last.lat.toFixed(5)}, ${last.lon.toFixed(5)}（誤差${Math.round(last.acc)}m）`);
+  if(last)parts.push(`${last.lat.toFixed(5)}, ${last.lon.toFixed(5)}`);
   if(track.length)parts.push(`軌跡 ${track.length}点 / ${(total()/1000).toFixed(2)}km`);
   if(errMsg)parts.push(errMsg);
-  if(rec)parts.push('記録中：画面を消すと止まります');
   s.innerHTML=parts.map(esc).join('<br>');
 }
 function onPos(p){
-  errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
-  me.setLatLng([last.lat,last.lon]).addTo(m); acc.setLatLng([last.lat,last.lon]).setRadius(c.accuracy).addTo(m);
+  const prevFix=last;errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
+  me.setLatLng([last.lat,last.lon]).addTo(m);
   if(follow||first){m.setView([last.lat,last.lon],first?Math.max(m.getZoom(),13):m.getZoom());first=false}
-  if(rec&&c.accuracy<=100){
+  if(c.accuracy<=100&&Date.now()-p.timestamp<15000&&!(prevFix&&prevFix.t===p.timestamp)){
     const prev=track[track.length-1];
     if(newSeg||!prev||dist(prev,last)>=10||last.t-prev.t>=60000){
       const p={lat:last.lat,lon:last.lon,t:last.t};if(newSeg){p.seg=1;newSeg=false}
@@ -115,7 +105,7 @@ function onErr(e){
 }
 function startWatch(){
   if(!('geolocation' in navigator)){alert('このブラウザでは位置情報が使えません');return}
-  if(watch===null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  if(watch===null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
 }
 $('bLoc').onclick=()=>{
   if(watch===null){startWatch();follow=true;first=true;$('bLoc').classList.add('on');$('bLoc').textContent='現在地（追従中）';return}
@@ -126,29 +116,11 @@ m.on('dragstart',()=>{if(watch!==null&&follow){follow=false;$('bLoc').classList.
 async function wake(on){
   try{if(on&&'wakeLock' in navigator){lock=await navigator.wakeLock.request('screen')}else if(!on&&lock){await lock.release();lock=null}}catch(e){}
 }
-document.addEventListener('visibilitychange',()=>{if(rec&&document.visibilityState==='visible')wake(true)});
-$('bRec').onclick=()=>{
-  rec=!rec;
-  if(rec){startWatch();newSeg=true;wake(true);}
-  else wake(false);
-  $('bRec').classList.toggle('rec',rec);$('bRec').textContent=rec?'記録停止':'記録開始';stat();
-};
-$('bGpx').onclick=()=>{
-  if(!track.length){alert('軌跡がまだありません');return}
-  const body=segs().map(s=>'<trkseg>\n'+s.map(p=>`<trkpt lat="${+p.lat}" lon="${+p.lon}"><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('\n')+'\n</trkseg>').join('\n');
-  const gpx=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="funadan-map" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>track</name>\n${body}\n</trk></gpx>`;
-  const d=new Date(track[0].t),pad=n=>String(n).padStart(2,'0');
-  const name=`track_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.gpx`;
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([gpx],{type:'application/gpx+xml'}));a.download=name;
-  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
-};
-$('bClr').onclick=()=>{
-  if(!track.length)return;
-  if(!confirm('軌跡を消しますか？先にGPXで書き出しておくと残せます。'))return;
-  track=[];drawLine();save();stat();
-};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){newSeg=true;wake(true)}});
+document.addEventListener('click',()=>{if(!lock)wake(true)},{passive:true});
 stat();
-if(track.length)m.fitBounds(line.getBounds(),{maxZoom:14});
+/* 開いたら GPS を動かし、取れている間はいつも軌跡を残す */
+startWatch();$('bLoc').classList.add('on');$('bLoc').textContent='現在地（追従中）';wake(true);
 }
 </script>
 </body></html>
