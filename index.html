@@ -8,6 +8,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-serif;color:#14202a;background:#cfe0f2}
 #m{position:absolute;inset:0}
+.leaflet-bottom.leaflet-left{margin-bottom:22px}
 .box{background:#fff;border-radius:8px;box-shadow:0 1px 5px #0005;max-width:min(320px,calc(100vw - 24px));font-size:13px}
 .box summary{padding:10px 12px;font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
 .box .in{padding:0 12px 10px}
@@ -71,6 +72,7 @@ const line=L.polyline([],{color:'#0057ff',weight:4,opacity:.85}).addTo(m);
 const drawLine=()=>line.setLatLngs(segs().map(s=>s.map(p=>[p.lat,p.lon])));drawLine();
 const me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1});
 let watch=null,follow=true,lock=null,last=null,first=true,newSeg=true;
+const AREA=L.latLngBounds([33.69,130.24],[33.96,130.57]);let autoStart=false;
 const $=id=>document.getElementById(id);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(track))}catch(e){}};
 const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.lon)*t;
@@ -90,6 +92,7 @@ function stat(){
 function onPos(p){
   waiting=false;const prevFix=last;errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
   me.setLatLng([last.lat,last.lon]).addTo(m);
+  if(first&&autoStart&&!AREA.contains([last.lat,last.lon])){setFollow(false);first=false;autoStart=false}   /* 船団の範囲の外で開いたときは、船団の範囲を見せたままにする */
   if(follow||first){m.setView([last.lat,last.lon],first?Math.max(m.getZoom(),13):m.getZoom());first=false}
   if(c.accuracy<=100&&Date.now()-p.timestamp<15000&&!(prevFix&&prevFix.t===p.timestamp)){
     const prev=track[track.length-1];
@@ -119,7 +122,7 @@ function startWatch(){
 const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').setAttribute('aria-pressed',on)};
 $('bLoc').onclick=()=>{
   if(follow&&last&&!errMsg){setFollow(false);return}
-  setFollow(true);first=true;
+  setFollow(true);first=true;autoStart=false;
   if(!last||Date.now()-last.t>20000||errMsg)startWatch();   /* 押した操作の中で GPS を始める */
   if(last)m.setView([last.lat,last.lon],Math.max(m.getZoom(),13));
   wake(true);
@@ -134,7 +137,7 @@ stat();
 /* 開いたら GPS を動かし、取れている間はいつも軌跡を残す */
 setFollow(false);stat();
 /* 位置情報を許可済みのときだけ、開いたら自動で始める */
-(async()=>{try{const st=await navigator.permissions.query({name:'geolocation'});if(st.state==='granted'){setFollow(true);startWatch();wake(true)}}catch(e){}})();
+(async()=>{try{const st=await navigator.permissions.query({name:'geolocation'});if(st.state==='granted'){autoStart=true;setFollow(true);startWatch();wake(true)}}catch(e){}})();
 }
 </script>
 </body></html>
