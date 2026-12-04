@@ -22,7 +22,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 </style></head><body>
 <div id="m"></div>
 <div id="bar">
-  <button id="bLoc">現在地</button>
+  <button id="bLoc">現在地追従 OFF</button>
   <div id="stat"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -76,14 +76,15 @@ const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.
   const h=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const total=()=>{let s=0;for(let i=1;i<track.length;i++)if(!track[i].seg)s+=dist(track[i-1],track[i]);return s};
 function stat(){
-  const s=$('stat'); if(!track.length&&!last&&!errMsg&&!waiting){s.style.display='none';return}
-  s.style.display='block';
+  const s=$('stat');
   const parts=[];
   if(last)parts.push(`${last.lat.toFixed(5)}, ${last.lon.toFixed(5)}`);
   if(track.length)parts.push(`軌跡 ${track.length}点 / ${(total()/1000).toFixed(2)}km`);
   if(errMsg)parts.push(errMsg);
-  else if(waiting&&!last)parts.push('現在地を取得中…（出ないときは「現在地」を押す）');
+  else if(waiting&&!last)parts.push('現在地を取得中…');
+  else if(!last)parts.push('「現在地追従 OFF」を押すと現在地を出します');
   s.innerHTML=parts.map(esc).join('<br>');
+  s.style.display=parts.length?'block':'none';
 }
 function onPos(p){
   waiting=false;const prevFix=last;errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
@@ -110,12 +111,15 @@ function startWatch(){
   if(!('geolocation' in navigator)){errMsg='このブラウザでは位置情報が使えません';stat();return}
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   waiting=true;stat();
-  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  /* まず早く出る位置（少し古くてもよい）を出し、そのあと GPS で更新する */
+  navigator.geolocation.getCurrentPosition(onPos,()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:15000});
+  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:10000,timeout:60000});
 }
-const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').textContent=on?'現在地（ついてくる）':'現在地に戻る'};
+const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').textContent=on?'現在地追従 ON':'現在地追従 OFF'};
 $('bLoc').onclick=()=>{
+  if(follow&&last&&!errMsg){setFollow(false);return}
   setFollow(true);first=true;
-  if(!last||Date.now()-last.t>20000||errMsg)startWatch();   /* 押した操作の中で GPS をやり直す */
+  if(!last||Date.now()-last.t>20000||errMsg)startWatch();   /* 押した操作の中で GPS を始める */
   if(last)m.setView([last.lat,last.lon],Math.max(m.getZoom(),13));
   wake(true);
 };
@@ -127,7 +131,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 document.addEventListener('click',()=>{if(!lock)wake(true)},{passive:true});
 stat();
 /* 開いたら GPS を動かし、取れている間はいつも軌跡を残す */
-setFollow(true);startWatch();wake(true);
+setFollow(false);stat();
+/* 位置情報を許可済みのときだけ、開いたら自動で始める */
+(async()=>{try{const st=await navigator.permissions.query({name:'geolocation'});if(st.state==='granted'){setFollow(true);startWatch();wake(true)}}catch(e){}})();
 }
 </script>
 </body></html>
