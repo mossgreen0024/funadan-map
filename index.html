@@ -17,12 +17,13 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 .leaflet-control-layers label{min-height:30px;display:flex;align-items:center}
 #bar{position:absolute;z-index:1000;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 #bar button{min-height:44px;min-width:44px;padding:0 14px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 5px #0005;font:700 14px -apple-system,"Hiragino Sans",sans-serif;color:#14202a}
-#bar button.on{background:#0b4f8a;color:#fff}
+#bar button#bLoc{background:#8a9099;color:#fff}
+#bar button#bLoc.on{background:#1a73e8;color:#fff}
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
 </style></head><body>
 <div id="m"></div>
 <div id="bar">
-  <button id="bLoc">現在地追従 OFF</button>
+  <button id="bLoc" aria-pressed="false">現在地追従</button>
   <div id="stat"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -82,7 +83,7 @@ function stat(){
   if(track.length)parts.push(`軌跡 ${track.length}点 / ${(total()/1000).toFixed(2)}km`);
   if(errMsg)parts.push(errMsg);
   else if(waiting&&!last)parts.push('現在地を取得中…');
-  else if(!last)parts.push('「現在地追従 OFF」を押すと現在地を出します');
+  else if(!last)parts.push('「現在地追従」を押すと現在地を出します');
   s.innerHTML=parts.map(esc).join('<br>');
   s.style.display=parts.length?'block':'none';
 }
@@ -115,7 +116,7 @@ function startWatch(){
   navigator.geolocation.getCurrentPosition(onPos,()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:15000});
   watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:10000,timeout:60000});
 }
-const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').textContent=on?'現在地追従 ON':'現在地追従 OFF'};
+const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').setAttribute('aria-pressed',on)};
 $('bLoc').onclick=()=>{
   if(follow&&last&&!errMsg){setFollow(false);return}
   setFollow(true);first=true;
