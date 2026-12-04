@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
 </style></head><body>
 <div id="diag" style="position:absolute;z-index:2000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:none;background:#c62828;color:#fff;font:13px/1.4 -apple-system,sans-serif;padding:8px 10px;border-radius:8px;white-space:pre-wrap"></div>
-<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 7</div>
+<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 8</div>
 <script>
 window.__err=m=>{const d=document.getElementById('diag');d.style.display='block';d.textContent+=(d.textContent?'\n':'')+'エラー: '+m};
 window.addEventListener('error',e=>__err((e.message||'')+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':'')),true);
@@ -115,24 +115,26 @@ let errMsg='',denied=false;
 function onErr(e){
   waiting=false;
   __err('位置情報 code='+e.code+' '+(e.message||''));
+  if(e.code===1&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
   if(e.code===1){if(!denied){denied=true;alert('位置情報の利用が許可されていません。設定 → プライバシーとセキュリティ → 位置情報サービス → Safari（または Chrome）を「使用中のみ」にしてください。')}errMsg='位置情報が許可されていません';}
   else errMsg=e.code===3?'現在地の取得に時間がかかっています':'現在地を取れていません（GPS・電波）';
   stat();
 }
 let waiting=false;
+let dog=null;
 function startWatch(){
   if(!('geolocation' in navigator)){errMsg='このブラウザでは位置情報が使えません';stat();return}
-  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  if(watch!==null)return;   /* 見張りは1つだけ。出し直さない（位置が出ていた最初の版と同じ頼み方） */
   waiting=true;stat();
-  /* まず早く出る位置（少し古くてもよい）を出し、そのあと GPS で更新する */
-  navigator.geolocation.getCurrentPosition(onPos,()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:15000});
-  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:10000,timeout:60000});
+  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  clearTimeout(dog);
+  dog=setTimeout(()=>{if(!last&&!errMsg)__err('20秒たっても位置情報の返事がありません。開いているアプリ（Safari・Chrome・Claude アプリの中など）と、iPhone の設定 → プライバシーとセキュリティ → 位置情報サービス → そのアプリ が「使用中のみ」かを確かめてください')},20000);
 }
 const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').setAttribute('aria-pressed',on)};
 $('bLoc').onclick=()=>{
   if(follow&&last&&!errMsg){setFollow(false);return}
   setFollow(true);first=true;autoStart=false;
-  if(!last||Date.now()-last.t>20000||errMsg)startWatch();   /* 押した操作の中で GPS を始める */
+  startWatch();   /* 押した操作の中で GPS を始める */
   if(last)m.setView([last.lat,last.lon],Math.max(m.getZoom(),13));
   wake(true);
 };
