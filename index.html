@@ -22,6 +22,14 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 #bar button#bLoc.on{background:#1a73e8;color:#fff}
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
 </style></head><body>
+<div id="diag" style="position:absolute;z-index:2000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:none;background:#c62828;color:#fff;font:13px/1.4 -apple-system,sans-serif;padding:8px 10px;border-radius:8px;white-space:pre-wrap"></div>
+<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 7</div>
+<script>
+window.__err=m=>{const d=document.getElementById('diag');d.style.display='block';d.textContent+=(d.textContent?'\n':'')+'エラー: '+m};
+window.addEventListener('error',e=>__err((e.message||'')+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':'')),true);
+window.addEventListener('unhandledrejection',e=>__err(String(e.reason)));
+window.addEventListener('load',()=>{if(typeof L==='undefined')__err('地図の部品（Leaflet）を読み込めませんでした。通信か、コンテンツブロッカーを確かめてください')});
+</script>
 <div id="m"></div>
 <div id="bar">
   <button id="bLoc" aria-pressed="false">現在地追従</button>
@@ -62,7 +70,7 @@ fetch('data.json').then(r=>r.json()).then(D=>{
     小さい船・止まった船は取りこぼしあり。漁船・遊漁船・渡船・貨物船は区別していない。<br>
     ページを開いている間の軌跡を、この端末のブラウザの中にだけ保存して表示する。外には送らない。</div></details>`;return d};
   lg.addTo(m);
-}).catch(()=>alert('船団のデータを読み込めませんでした'));
+}).catch(e=>__err('船団のデータを読み込めませんでした: '+e));
 
 /* 現在地と軌跡 */
 const KEY='funadan-track-v1';
@@ -106,6 +114,7 @@ function onPos(p){
 let errMsg='',denied=false;
 function onErr(e){
   waiting=false;
+  __err('位置情報 code='+e.code+' '+(e.message||''));
   if(e.code===1){if(!denied){denied=true;alert('位置情報の利用が許可されていません。設定 → プライバシーとセキュリティ → 位置情報サービス → Safari（または Chrome）を「使用中のみ」にしてください。')}errMsg='位置情報が許可されていません';}
   else errMsg=e.code===3?'現在地の取得に時間がかかっています':'現在地を取れていません（GPS・電波）';
   stat();
