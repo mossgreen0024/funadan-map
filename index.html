@@ -14,6 +14,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 .box .in{padding:0 12px 10px}
 .sw{display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:middle;border-radius:2px}
 .row{white-space:nowrap;display:inline-block;margin-right:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .leaflet-control-layers{font-size:13px}
 .leaflet-control-layers label{min-height:30px;display:flex;align-items:center}
 #bar{position:absolute;z-index:1000;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;align-items:flex-end}
@@ -23,7 +24,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"Hiragino Sans",sans-
 #stat{background:#fffc;border-radius:8px;padding:6px 10px;font-size:13px;text-align:right;box-shadow:0 1px 5px #0003;display:none}
 </style></head><body>
 <div id="diag" style="position:absolute;z-index:2000;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:none;background:#c62828;color:#fff;font:13px/1.4 -apple-system,sans-serif;padding:8px 10px;border-radius:8px;white-space:pre-wrap"></div>
-<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 8</div>
+<div id="ver" style="position:absolute;z-index:2000;right:6px;bottom:40px;font:11px -apple-system,sans-serif;color:#556;background:#fffc;padding:1px 5px;border-radius:4px">版 9</div>
 <script>
 window.__err=m=>{const d=document.getElementById('diag');d.style.display='block';d.textContent+=(d.textContent?'\n':'')+'エラー: '+m};
 window.addEventListener('error',e=>__err((e.message||'')+(e.filename?' ('+e.filename.split('/').pop()+':'+e.lineno+')':'')),true);
@@ -62,10 +63,10 @@ fetch('data.json').then(r=>r.json()).then(D=>{
   L.control.layers({'淡色地図':pale,'写真':photo},ov,{collapsed:true,position:'topleft'}).addTo(m);
   const lg=L.control({position:'bottomleft'});
   lg.onAdd=()=>{const d=L.DomUtil.create('div','box');L.DomEvent.disableClickPropagation(d);
-    d.innerHTML=`<details${innerWidth<700?'':' open'}><summary>凡例：晴れた日1回あたりの船の数</summary><div class="in">
+    d.innerHTML=`<details${innerWidth<700?'':' open'}><summary>凡例</summary><div class="in"><b>四角：晴れた日1回あたりの船の数</b><br>
     <span class="row"><span class="sw" style="background:#9aa;opacity:.4"></span>0.1未満</span>`+
     cols.map((c,i)=>`<span class="row"><span class="sw" style="background:${c}"></span>${[0.1,...br][i]}〜</span>`).join('')+
-    `<br>500m四方ごと。灰色は「晴れて見えていたが船はほぼいない」、色なしは観測が4回未満で判断できない所。<br>
+    `<br>500m四方ごとの過去の傾向。灰色は「晴れて見えていたが船はほぼいない」、色なしは観測が4回未満で判断できない所。<br><b>丸</b><br><span class="row"><span class="dot" style="background:#7a0177"></span>12/4 の船</span><span class="row"><span class="dot" style="background:#31a354"></span>12/1 の船</span><span class="row"><span class="dot" style="background:#2b8cbe"></span>11/11 の船</span><br><span class="row"><span class="dot" style="background:#1a73e8;box-shadow:0 0 0 2px #fff,0 0 0 3px #1a73e8"></span>自分の位置</span><span class="row"><span class="dot" style="background:#999"></span>固定物の疑い（集計から除外）</span><br>その日の船は、衛星写真（11時ごろ）に写った1隻ずつ。表示の切り替え（左上）で出し入れできる。<br>
     使った画像は11〜1月の晴れて凪の日${D.used.length}回（2023/11〜2026/12/04）。撮影はすべて午前11時ごろ。白波と雲の日は除外。<br>
     小さい船・止まった船は取りこぼしあり。漁船・遊漁船・渡船・貨物船は区別していない。<br>
     ページを開いている間の軌跡を、この端末のブラウザの中にだけ保存して表示する。外には送らない。</div></details>`;return d};
