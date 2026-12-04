@@ -76,16 +76,17 @@ const dist=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lon-a.
   const h=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const total=()=>{let s=0;for(let i=1;i<track.length;i++)if(!track[i].seg)s+=dist(track[i-1],track[i]);return s};
 function stat(){
-  const s=$('stat'); if(!track.length&&!last&&!errMsg){s.style.display='none';return}
+  const s=$('stat'); if(!track.length&&!last&&!errMsg&&!waiting){s.style.display='none';return}
   s.style.display='block';
   const parts=[];
   if(last)parts.push(`${last.lat.toFixed(5)}, ${last.lon.toFixed(5)}`);
   if(track.length)parts.push(`軌跡 ${track.length}点 / ${(total()/1000).toFixed(2)}km`);
   if(errMsg)parts.push(errMsg);
+  else if(waiting&&!last)parts.push('現在地を取得中…（出ないときは「現在地」を押す）');
   s.innerHTML=parts.map(esc).join('<br>');
 }
 function onPos(p){
-  const prevFix=last;errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
+  waiting=false;const prevFix=last;errMsg='';const c=p.coords; last={lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:p.timestamp};
   me.setLatLng([last.lat,last.lon]).addTo(m);
   if(follow||first){m.setView([last.lat,last.lon],first?Math.max(m.getZoom(),13):m.getZoom());first=false}
   if(c.accuracy<=100&&Date.now()-p.timestamp<15000&&!(prevFix&&prevFix.t===p.timestamp)){
@@ -99,20 +100,26 @@ function onPos(p){
 }
 let errMsg='',denied=false;
 function onErr(e){
+  waiting=false;
   if(e.code===1){if(!denied){denied=true;alert('位置情報の利用が許可されていません。設定 → プライバシーとセキュリティ → 位置情報サービス → Safari（または Chrome）を「使用中のみ」にしてください。')}errMsg='位置情報が許可されていません';}
   else errMsg=e.code===3?'現在地の取得に時間がかかっています':'現在地を取れていません（GPS・電波）';
   stat();
 }
+let waiting=false;
 function startWatch(){
-  if(!('geolocation' in navigator)){alert('このブラウザでは位置情報が使えません');return}
-  if(watch===null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  if(!('geolocation' in navigator)){errMsg='このブラウザでは位置情報が使えません';stat();return}
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  waiting=true;stat();
+  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:30000});
 }
+const setFollow=on=>{follow=on;$('bLoc').classList.toggle('on',on);$('bLoc').textContent=on?'現在地（ついてくる）':'現在地に戻る'};
 $('bLoc').onclick=()=>{
-  if(watch===null){startWatch();follow=true;first=true;$('bLoc').classList.add('on');$('bLoc').textContent='現在地（追従中）';return}
-  follow=!follow;$('bLoc').classList.toggle('on',follow);$('bLoc').textContent=follow?'現在地（追従中）':'現在地（追従しない）';
-  if(follow&&last)m.setView([last.lat,last.lon]);
+  setFollow(true);first=true;
+  if(!last||Date.now()-last.t>20000||errMsg)startWatch();   /* 押した操作の中で GPS をやり直す */
+  if(last)m.setView([last.lat,last.lon],Math.max(m.getZoom(),13));
+  wake(true);
 };
-m.on('dragstart',()=>{if(watch!==null&&follow){follow=false;$('bLoc').classList.remove('on');$('bLoc').textContent='現在地（追従しない）'}});
+m.on('dragstart',()=>{if(follow)setFollow(false)});
 async function wake(on){
   try{if(on&&'wakeLock' in navigator){lock=await navigator.wakeLock.request('screen')}else if(!on&&lock){await lock.release();lock=null}}catch(e){}
 }
@@ -120,7 +127,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 document.addEventListener('click',()=>{if(!lock)wake(true)},{passive:true});
 stat();
 /* 開いたら GPS を動かし、取れている間はいつも軌跡を残す */
-startWatch();$('bLoc').classList.add('on');$('bLoc').textContent='現在地（追従中）';wake(true);
+setFollow(true);startWatch();wake(true);
 }
 </script>
 </body></html>
